@@ -1,22 +1,22 @@
 # Logos Testnet Node Kurulum Rehberi (Türkçe)
 
-Logos testnet node'unu komut satırından kurmak ve çalıştırmak için adım adım Türkçe rehber.
+Logos testnet node'unu komut satırından kurmak, 0.3.x'ten 0.4.0'a yükseltmek ve çalıştırmak için adım adım Türkçe rehber.
 
-> **Not:** Bu, resmî olmayan bir topluluk rehberidir. Adımlar [resmî dokümana](https://docs.logos.co/blockchain/get-started/run-blockchain-node-from-cli) (Testnet v0.3) dayanır. Sürüm numaraları ve bootstrap peer adresleri değişebilir, kurmadan önce resmî dokümandaki güncel değerleri kontrol et.
+> **Not:** Bu, resmî olmayan bir topluluk rehberidir. Adımlar [resmî dokümana](https://docs.logos.co/blockchain/get-started/run-blockchain-node-from-cli) dayanır. Sürüm numaraları ve bootstrap peer adresleri değişebilir, kurmadan önce resmî dokümandaki güncel değerleri kontrol et.
 >
-> Son güncelleme: 2026-11-27
+> Rehber **blockchain_module 0.4.0** için güncellendi. Son güncelleme: 2026-12-01
 
 ## Başlamadan önce
 
-Node için 2 çekirdekli, 1 GB RAM'li, SSD'de 1-2 GB boş yeri olan bir Linux sunucu yeter. Asıl dikkat edilecek iki şey CPU'nun ADX desteği ve glibc sürümü.
+Node için 2 çekirdekli, 1 GB RAM'li, SSD'de birkaç GB boş yeri olan bir Linux sunucu yeter. Asıl dikkat edilecek iki şey CPU'nun ADX desteği ve glibc sürümü.
 
 | Gereksinim | Değer |
 | --- | --- |
 | CPU | 2 çekirdek, 2 GHz veya üstü; x86_64'te ADX desteği şart |
 | RAM | En az 1 GB |
-| Disk | 1-2 GB boş, SSD |
+| Disk | Birkaç GB boş, SSD (yükseltmede eski ve yeni veritabanı bir süre birlikte durur) |
 | İşletim sistemi | Linux x86_64, macOS aarch64 veya Raspberry Pi 5 |
-| glibc (Linux) | 2.39 veya üstü (resmî şart, aşağıdaki nota bak) |
+| glibc (Linux) | Resmî dokümanın önceki sürümlerde verdiği değer 2.39'dur; biz 0.4.0'ı Ubuntu 22.04'te (glibc 2.35) sorunsuz çalıştırıyoruz |
 | Ağ | Yaklaşık 1 Mbps boş bant genişliği |
 
 **1. ADX kontrolü.** Komut `adx` yazdırmazsa CPU uygun değildir ve node `signal 4` ile çöker:
@@ -27,13 +27,11 @@ grep -o adx /proc/cpuinfo | head -1
 
 Sanal sunucu kullanıyorsan sağlayıcıdan host CPU özelliklerinin geçirilmesini iste. `kvm64` ve `qemu64` gibi genel modeller ADX'i gizler.
 
-**2. glibc kontrolü.** Çıkan sürüm 2.39 veya üstü olmalı (Ubuntu 24.04 ve üzeri bu şartı karşılar):
+**2. glibc kontrolü:**
 
 ```bash
 ldd --version | head -1
 ```
-
-> Not: Biz `blockchain_module 0.3.2` sürümünü Ubuntu 22.04'te çalıştırdık. 2.39 şartı resmî dokümandaki (0.3.4) değerdir, eski sürümlerde çalışabilir ama garanti değil.
 
 **3. FUSE paketleri.** `logosctl` bir AppImage olduğu için gerekir:
 
@@ -42,7 +40,43 @@ sudo apt update
 sudo apt install -y fuse libfuse2t64 curl jq
 ```
 
-`jq`, ilerideki kontrol komutlarının çıktısını okunur yapmak için kullanılır.
+## 0.3.x kullanıyorsan: 0.4.0'a yükseltme
+
+> **Son tarih:** Resmî dokümana göre testnet 7 Aralık 2026, 15:10 UTC'de (epoch 17, slot 5.100.000) kural değiştiriyor. O slottan sonra 0.3.x node'ları zinciri takip etmeyi bırakır.
+
+Sıfırdan kuruyorsan bu bölümü atlayıp **Adım 1**'e geç.
+
+**1. Yapılandırma ve anahtar dosyalarını yedekle.** Dosyalar node'un çalışma dizinindedir (daemon'u başlattığın dizin). `keystore.yaml` gizli anahtarlarını içerir, yedeği güvenli tut ve kimseyle paylaşma:
+
+```bash
+mkdir -p ~/logos-yedek && chmod 700 ~/logos-yedek
+cp -a keystore.yaml user_config.yaml ~/logos-yedek/
+```
+
+**2. Paketi yükselt:**
+
+```bash
+logosctl catalog refresh
+logosctl package install blockchain_module --version 0.4.0 --yes
+```
+
+Bizde modül kurulumdan sonra otomatik yeniden yüklendi. Yüklenmezse `logosctl module load blockchain_module` çalıştır.
+
+**3. Mevcut yapılandırmanla başlat.** Mevcut `user_config.yaml` ve `keystore.yaml` dosyalarını koru, yeni anahtar üretme:
+
+```bash
+logosctl call blockchain_module start "$PWD/user_config.yaml" ""
+```
+
+İlk başlatışta 0.4.0 config'i dönüştürür (daha kısa, "seyrek" bir dosya olur) ve eskisini sürüm adıyla yedekler (örneğin `user_config.yaml.0.3.2.bak`). Anahtarlar artık config yerine `keystore.yaml` içinden okunur.
+
+**4. Yeniden eşitlenmeyi bekle.** 0.4.0 yeni bir veritabanı klasörü kullanır (`state/db-v2`) ve eskisini (`state/db`) yok sayar. Node zinciri baştan indirir (`Bootstrapping`); bizde yaklaşık 1-1,5 saat sürdü. Bu sırada node'u yeniden başlatma, ilerleme sıfırlanır. `Online` olduktan sonra eski `state/db` klasörünü silebilirsin, anahtarlar ve bakiyeler etkilenmez.
+
+### Hata: `Key for title 'KeyTitle("PoWClaim")' not found in keystore`
+
+Eylül 2026 öncesinde üretilmiş eski `keystore.yaml` dosyalarında `PoWClaim` anahtar başlığı yoktur ve 0.4.0 node'u bu hatayla başlamaz. Başlamadan hata verdiği için veritabanına ve config'e dokunulmaz. Durum [logos-blockchain #4319](https://github.com/logos-blockchain/logos-blockchain/issues/4319) numaralı konuda bildirildi; resmî çözümü maintainer'lar henüz belirtmedi.
+
+**Bizim çalışan geçici çözümümüz** (resmî bir yöntem değildir, önce yedek al): bu node'da ödül hedefi zaten `LeaderFunding` anahtarıydı. Keystore'daki `LeaderFunding` kaydını hem `public_keys` hem `secret_keys` bölümünde aynı değerle `PoWClaim` adıyla kopyaladık. Node bundan sonra başladı, config'i dönüştürdü, eşitlendi ve `Online` oldu. Değerleri ekrana yazdırmadan kopyala, hiçbir yere yapıştırma ve paylaşma.
 
 ## Adım 1: logosctl ve blockchain modülü
 
@@ -61,35 +95,21 @@ cd ~
 logosctl daemon start
 ```
 
-**3. Yeni bir terminal aç** (aynı kullanıcıyla) ve katalogları yenile. Daemon önceden çalışıyor olsa bile bunu yap:
+**3. Yeni bir terminal aç** (aynı kullanıcıyla), katalogları yenile ve modülü kur:
 
 ```bash
 logosctl catalog refresh
-```
-
-**4. Modül paketini kur.** Resmî dokümanın yazdığı sürüm 0.3.4'tür; daha yeni bir sürüm çıkmış olabilir, kurmadan önce [resmî dokümandaki](https://docs.logos.co/blockchain/get-started/run-blockchain-node-from-cli) güncel sürüm numarasına bak ve `--version` değerini ona göre ayarla:
-
-```bash
-logosctl package install blockchain_module \
-  --version 0.3.4 \
-  --yes
-```
-
-0.3.2'den güncelliyorsan mevcut `user_config.yaml` dosyanı sakla. İlk başlatışta yeni sürüm onu dönüştürür ve eskisini `user_config.yaml.0.3.2.bak` olarak yedekler.
-
-**5. Modülü yükle:**
-
-```bash
+logosctl package install blockchain_module --version 0.4.0 --yes
 logosctl module load blockchain_module
 ```
 
-Daemon hazır olmadan çalıştırırsan RPC veya eksik istemci yapılandırması hatası alırsın. `logosctl status` ile kontrol edip tekrar dene.
+Kataloğu daemon önceden çalışıyor olsa bile yenile. `module load` daemon hazır olmadığı için hata verirse `logosctl status` ile kontrol edip tekrar dene.
 
 ## Adım 2: Yapılandırma ve başlatma
 
-Bu adım iki dosya üretir: `user_config.yaml` (ayarlar) ve `keystore.yaml` (gizli anahtarlar). Dosyalar daemon'un çalışma dizinine yazılır; rehberdeki gibi başlattıysan ev dizinin (`$HOME`).
+Bu adım iki dosya üretir: `user_config.yaml` (ayarlar) ve `keystore.yaml` (gizli anahtarlar). Dosyalar daemon'un çalışma dizinine yazılır.
 
-**1. Yapılandırmayı üret.** Aşağıdaki bootstrap peer listesi 0.3.4 sürümüne aittir. Peer adresleri sürümle değişebilir, bu yüzden kurmadan önce güncel sürüm notlarındaki listeyi kullan:
+**1. Yapılandırmayı üret.** Aşağıdaki bootstrap peer listesi resmî dokümandaki 0.4.0 örneğidir. Peer adresleri sürümle değişebilir, kurmadan önce güncel sürüm notlarını kontrol et:
 
 ```bash
 logosctl call blockchain_module generate_user_config '{
@@ -106,37 +126,19 @@ chmod 600 user_config.yaml keystore.yaml
 
 > **`keystore.yaml` gizli anahtarlarını içerir.** Kimseyle paylaşma, ekran görüntüsüne ya da sohbete koyma, yedeğini güvenli bir yerde sakla. Her node için yeni bir çift üret, başka bir node'un dosyasını kopyalama.
 
-Üretilen yapılandırma yalnızca varsayılandan farklı değerleri (verdiğin peer'leri) listeler. Başka bir ayarı değiştirmek için tam yoluyla ekle; örneğin P2P portunu değiştirmek için:
-
-```yaml
-network:
-    backend:
-    swarm:
-        port: 3000
-```
-
 **2. Node'u başlat:**
 
 ```bash
 logosctl call blockchain_module start "$HOME/user_config.yaml" ""
 ```
 
-Sondaki boş `""` argüman bilinçli; artık ayrı bir `deployment.yaml` gerekmez. Daemon'u ev dizininden başlatmadıysan yolu mutlaka tam (mutlak) yaz.
+Sondaki boş `""` argüman bilinçli; ayrı bir `deployment.yaml` gerekmez. Daemon'u ev dizininden başlatmadıysan yolu tam (mutlak) yaz.
 
-**Bilmen gereken başlıca ayarlar:**
-
-| Ayar | Varsayılan | Not |
-| --- | --- | --- |
-| `network.backend.swarm.port` | `3000` (UDP) | Herkese açık P2P portu; güvenlik duvarıyla uyumlu olmalı |
-| `api.backend.listen_address` | `127.0.0.1:8080` | Yerel API, dışarıya açma |
-| `state.base_folder` | `./state` | Kalıcı bir yerel yol kullan |
-| `tracing.level` | `INFO` | Gözetimsiz çalışma için uygun |
-
-Loglar saatlik dosyalara yazılır (`logos-blockchain.log.<tarih-saat>`), güncel dosyaya `logos-blockchain.log.latest` bağlantısı işaret eder.
+Loglar saatlik dosyalara yazılır (`logos-blockchain.log.<tarih-saat>`). Bizde bu dosyalar daemon'un çalışma dizininde oluştu.
 
 ## Adım 3: Node'un çalıştığını doğrula
 
-Node ilk başladığında zinciri indirir (`Bootstrapping`) ve yaklaşık 1 saat sonra `Online` olur. Bu sürede yeniden başlatma, eşitleme ilerlemesini sıfırlar.
+Node ilk başladığında zinciri indirir (`Bootstrapping`) ve bir süre sonra `Online` olur. Bu sürede yeniden başlatma, eşitleme ilerlemesini sıfırlar.
 
 **1. Konsensüs durumu:**
 
@@ -144,13 +146,11 @@ Node ilk başladığında zinciri indirir (`Bootstrapping`) ve yaklaşık 1 saat
 logosctl call blockchain_module get_cryptarchia_info | jq -r .result.value | jq .
 ```
 
-Yerel HTTP uç noktasıyla da bakabilirsin:
+`mode` önce `Bootstrapping`, eşitlenince `Online` olur. `slot` ve `height` değerlerinin arttığını doğrula. Yerel HTTP uç noktası da aynı bilgiyi verir:
 
 ```bash
 curl -s http://localhost:8080/cryptarchia/info | jq .
 ```
-
-`mode` (CLI) veya `state` (HTTP) önce `Bootstrapping` gösterir, eşitlenince `Online` olur. `slot` ve `height` değerlerinin arttığını doğrula; yaklaşık her 10 saniyede yeni blok beklenir.
 
 **2. Eşler (peers):**
 
@@ -160,19 +160,19 @@ curl -s http://localhost:8080/network/info | jq .
 
 `n_peers` 0'dan büyük olmalı.
 
-**3. 30-60 saniye sonra** `get_cryptarchia_info` komutunu tekrar çalıştır ve `slot` ile `height` değerlerinin arttığını gör.
-
-> **Dikkat:** Node `Online` olmadan `pow_status` veya `pow_claimable_rewards` çağırma. Bu çağrılar eşitleme sırasında asılı kalır ve sonraki `logosctl` komutları `logosctl daemon stop` ile daemon'u durdurup yeniden başlatana kadar hata verir. (Bu davranış, [logos-blockchain #3780](https://github.com/logos-blockchain/logos-blockchain/issues/3780) numaralı konuda da bildirilmiş.)
+> **Dikkat:** Node `Online` olmadan `pow_status` veya `pow_claimable_rewards` çağırma. Bu çağrılar eşitleme sırasında yanıt vermez ve takılır. (Bu davranış [logos-blockchain #3780](https://github.com/logos-blockchain/logos-blockchain/issues/3780) numaralı konuda bildirilmiştir.)
 
 ## Adım 4-5: Madencilik ve lider ödülleri
 
-Eşitlenmiş bir node zinciri doğrular ama bakiyesi yoksa blok önermez. Bakiyeyi madencilikle (PoW) kazanırsın; ödüller `keystore.yaml` içindeki `public_keys.PoWClaim` anahtarına gider. Bu adımların hepsi node `Online` olduktan sonra yapılır.
+Eşitlenmiş bir node zinciri doğrular ama bakiyesi yoksa blok önermez. Bakiyeyi madencilikle (PoW) kazanırsın. Bu adımların hepsi node `Online` olduktan sonra yapılır.
 
-**1. Madenciliği başlat.** Madencilik varsayılan olarak kapalıdır ve **her yeniden başlatmadan sonra yeniden başlatılması gerekir**. Ödül talebi (auto-claim) kendiliğinden başlar, ayrı komut gerekmez:
+**1. Madenciliği başlat.** Madencilik varsayılan olarak kapalıdır ve yeniden başlatmalarda korunmaz:
 
 ```bash
 logosctl call blockchain_module pow_start_mining
 ```
+
+Resmî dokümana göre `user_config.yaml` içinde `pow.mining.start_on_boot` değerini `true` yaparsan madencilik node `Online` olunca kendiliğinden başlar. (Biz bu ayarı henüz kendi node'umuzda denemedik; bizde madenciliği yeniden başlatma sonrası ayrı bir betik başlatıyor.)
 
 **2. Durumu kontrol et:**
 
@@ -180,19 +180,15 @@ logosctl call blockchain_module pow_start_mining
 logosctl call blockchain_module pow_status | jq -r .result.value | jq .
 ```
 
-**3. Bakiyeyi gör.** `<anahtar>` yerine önceki çıktıdaki `public_key` değerini yaz:
+Çıktıda madenciliğin açık olup olmadığı ve ödül hedefinin bakiyesiyle eşiği görünür (`auto_claim.targets`).
 
-```bash
-curl -s http://localhost:8080/wallet/<anahtar>/balance | jq .
-```
+> **Eşik uyarısı:** Auto-claim hedefindeki bakiye `threshold` değerine ulaşınca servis hem auto-claim'i hem madenciliği kendiliğinden durdurur. Madenciliğe devam etmek için eşiği yükseltip node'u yeniden başlat.
 
-**4. Yeterli bakiyeye ulaşınca madenciliği durdur** (isteğe bağlı):
+**3. Yeterli bakiyeye ulaşınca madenciliği durdur** (isteğe bağlı):
 
 ```bash
 logosctl call blockchain_module pow_stop_mining
 ```
-
-Token'lar konsensüse katılmaya 3,5 saat sonra uygun olur. Blok önerme olasılıklıdır ve senin payının toplam aktif paya oranına bağlıdır.
 
 ### Lider ödüllerini talep et
 
@@ -203,7 +199,9 @@ logosctl call blockchain_module wallet_get_claimable_vouchers | jq -r .result.va
 logosctl call blockchain_module leader_claim
 ```
 
-`leader_claim` her çağrıda bir voucher talep eder. Birden fazlası varsa her biri için ayrı çağır, aralara birkaç saniye koy. `"success": false` ve "No claimable voucher found" yanıtı şimdilik talep edilecek bir şey olmadığı anlamına gelir, sonra tekrar dene. Node `Online` olmadan ve stake olgunlaşmadan `leader_claim` çalıştırma.
+`leader_claim` her çağrıda bir voucher talep eder. Birden fazlası varsa her biri için ayrı çağır, aralara birkaç saniye koy. "No claimable voucher found" yanıtı şimdilik talep edilecek bir şey olmadığı anlamına gelir.
+
+> **Bilinen sorun:** 0.4.0'a geçişte node zinciri baştan indirdiği için cüzdan, zincirde zaten talep edilmiş voucher'ları "talep edilebilir" gösterebilir. Böyle bir voucher için oluşturulan talep işlemi zincire giremez. Bu durum [logos-blockchain #4308](https://github.com/logos-blockchain/logos-blockchain/issues/4308) numaralı konuda bildirilmiştir; geçersiz bir blok oluşturmaz.
 
 ## Portlar, güvenlik ve sık hatalar
 
@@ -225,7 +223,7 @@ sudo ufw allow 3000/udp
 **Güvenlik kuralları**
 
 - `keystore.yaml` dosyasını asla paylaşma ve yedeğini sunucu dışında güvenli bir yerde tut.
-- Node dinamik cüzdan anahtarı yönetimini desteklemez. Anahtar eklemek için `keystore.yaml` dosyasını elle düzenleyip node'u yeniden başlat.
+- Config dosyasından satır aralığı yazdırırken gizli değerlerin ekrana çıkmadığından emin ol; sohbete ya da issue'ya yapıştırmadan önce kontrol et.
 - Modüller daemon yeniden başladıktan sonra kalıcı değildir; `module load` komutunu tekrar çalıştır.
 
 **Sık görülen hatalar**
@@ -234,12 +232,13 @@ sudo ufw allow 3000/udp
 | --- | --- |
 | `RPC call failed` | `logosctl daemon status` ile bak, gerekirse `logosctl daemon start --detach` ile başlat, modülü yeniden yükle |
 | `signal 4` ile çökme | CPU'da (veya sanal CPU modelinde) ADX yok; yukarıdaki kontrole bak |
-| Uzun süre `Bootstrapping`, tekrarlayan `FutureBlock` hataları | Modülü kaldırıp yeniden yükle, sonra `start user_config.yaml ""` ile başlat |
-| Başlangıçta `AllPeersFailed` | Giden UDP'yi ve güncel bootstrap peer listesini kontrol et, modülü yeniden başlat |
+| `Key for title 'KeyTitle("PoWClaim")' not found in keystore` | Yükseltme bölümündeki `PoWClaim` notuna bak |
+| Uzun süre `Bootstrapping` | Giden UDP'yi ve güncel bootstrap peer listesini kontrol et; modülü kaldırıp yeniden yükleyip `start` komutunu tekrar çalıştır |
+| Başlangıçta `AllPeersFailed` | Giden UDP'yi ve güncel peer listesini kontrol et, modülü yeniden başlat |
 
 ## Uzun süreli işletme: yeniden başlatma ve takılma sorunu
 
-Bu bölüm resmî dokümanda yok; Logos 0.3.2 çalıştıran kendi node'umuzda gözlemlediklerimize dayanır ve diğer sürümlerde geçerli olup olmadığını doğrulamadık.
+Bu bölüm resmî dokümanda yok; kendi node'umuzda gözlemlediklerimize dayanır.
 
 **Yeniden başlatma sonrası kontrol listesi.** Sunucu veya daemon yeniden başladıktan sonra node kendiliğinden geri gelmez; sırayla şunları yap:
 
@@ -247,17 +246,19 @@ Bu bölüm resmî dokümanda yok; Logos 0.3.2 çalıştıran kendi node'umuzda g
 2. `logosctl module load blockchain_module` ile modülü yükle.
 3. `logosctl call blockchain_module start "$HOME/user_config.yaml" ""` ile node'u başlat.
 4. `get_cryptarchia_info` çıktısı `Online` olana kadar bekle.
-5. `logosctl call blockchain_module pow_start_mining` ile madenciliği yeniden başlat.
+5. `logosctl call blockchain_module pow_start_mining` ile madenciliği yeniden başlat (ya da `start_on_boot` kullan).
 
-**Ödül talebi takılması (claim stall).** Bizim node'da birkaç saatte bir şu tablo oluştu: loglarda `Claimed N PoW reward(s)` satırları gelmeye devam ediyor ama `Retired N settled PoW claim(s)` satırları duruyor ve bakiye donuyor. Modülü yeniden başlatmak (yukarıdaki liste) sorunu geçici olarak çözüyor. Bu davranışı ölçümlerle [logos-blockchain #4203](https://github.com/logos-blockchain/logos-blockchain/issues/4203) numaralı konuda bildirdik; kesin kök neden henüz bilinmiyor.
+**Ödül talebi takılması (claim stall).** 0.3.2 çalıştıran node'umuzda birkaç saatte bir şu tablo oluştu: loglarda `Claimed N PoW reward(s)` satırları gelmeye devam ediyor ama `Retired N settled PoW claim(s)` satırları duruyor ve bakiye donuyor. Modülü yeniden başlatmak sorunu geçici olarak çözüyordu. Bunu ölçümlerle [logos-blockchain #4203](https://github.com/logos-blockchain/logos-blockchain/issues/4203) numaralı konuda bildirdik; kesin kök neden bilinmiyor. 0.4.0'da bu davranışın sürüp sürmediğini henüz yeterli süre izlemedik.
 
-**Takıldığını nasıl anlarsın.** Bakiyeyi 30 dakika arayla iki kez oku; değişmiyorsa ve node `Online` ise şüphelen. Loglarda en son `Retired` satırının ne zaman geldiğine bakmak daha net sonuç verir:
+**Takıldığını nasıl anlarsın.** Bakiyeyi 30 dakika arayla iki kez oku; değişmiyorsa ve node `Online` ise şüphelen. Loglarda en son `Retired` satırının ne zaman geldiğine bakmak daha net sonuç verir (node'un çalışma dizininde):
 
 ```bash
-grep -a "Retired" logos-blockchain.log.latest | tail -1
+grep -a "Retired" "$(ls -t logos-blockchain.log.* | head -1)" | tail -1
 ```
 
-Özet olarak, en son `Retired` satırı 15-20 dakikadan eskiyse node'u yukarıdaki listeyle yeniden başlat. Bizde bunu her 5 dakikada bir kontrol edip gerekirse yeniden başlatan bir cron betikle (15 dakikalık eşik, en fazla saatte bir yeniden başlatma) otomatik hale getirdik. Betik kuruluma özel olduğu için buraya koymadık; ilgilenirsen bir issue aç, paylaşırız.
+En son `Retired` satırı 15-20 dakikadan eskiyse node'u yukarıdaki listeyle yeniden başlat. Bizde bunu her 5 dakikada bir kontrol edip gerekirse yeniden başlatan bir cron betikle (15 dakikalık eşik, en fazla saatte bir yeniden başlatma) otomatik hale getirdik.
+
+**Disk.** Bizde node'un çalışma dizinindeki `MyLogFile.log` dosyası (zk-kanıt kütüphanesinin ayrıntılı çıktısı) saatte yaklaşık 100 MB büyüdü. Diski izle, gerekirse `logrotate` ile sınırla.
 
 **Bir hatada yardım isterken** loglardaki `ERROR` ve `WARN` satırlarını, node sürümünü ve `logosctl --version` çıktısını ekle; `keystore.yaml` içeriğini asla paylaşma.
 
