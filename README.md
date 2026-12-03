@@ -74,9 +74,17 @@ logosctl call blockchain_module start "$PWD/user_config.yaml" ""
 
 ### Hata: `Key for title 'KeyTitle("PoWClaim")' not found in keystore`
 
-Eylül 2026 öncesinde üretilmiş eski `keystore.yaml` dosyalarında `PoWClaim` anahtar başlığı yoktur ve 0.4.0 node'u bu hatayla başlamaz. Başlamadan hata verdiği için veritabanına ve config'e dokunulmaz. Durum [logos-blockchain #4319](https://github.com/logos-blockchain/logos-blockchain/issues/4319) numaralı konuda bildirildi; resmî çözümü maintainer'lar henüz belirtmedi.
+Eski `keystore.yaml` dosyalarında `PoWClaim` anahtar başlığı yoktur ve 0.4.0 node'u bu hatayla başlamaz. Maintainer'ların [logos-blockchain #4319](https://github.com/logos-blockchain/logos-blockchain/issues/4319) numaralı konudaki yanıtına göre config göçü yalnızca 0.3.2 ve sonrasında üretilmiş config'ler için desteklenir.
 
-**Bizim çalışan geçici çözümümüz** (resmî bir yöntem değildir, önce yedek al): bu node'da ödül hedefi zaten `LeaderFunding` anahtarıydı. Keystore'daki `LeaderFunding` kaydını hem `public_keys` hem `secret_keys` bölümünde aynı değerle `PoWClaim` adıyla kopyaladık. Node bundan sonra başladı, config'i dönüştürdü, eşitlendi ve `Online` oldu. Değerleri ekrana yazdırmadan kopyala, hiçbir yere yapıştırma ve paylaşma.
+**Resmî çözüm:** blockchain modülüne keystore'da yeni bir `PoWClaim` anahtarı ürettir. Önce `keystore.yaml` dosyanı yedekle, modülün yüklü olduğundan emin ol ve yolu tam (mutlak) yaz:
+
+```bash
+logosctl call blockchain_module generate_key "$PWD/keystore.yaml" zk PoWClaim
+```
+
+Anahtar üretildikten sonra node'u yeniden başlat; göç normal şekilde ilerler. Koda göre auto-claim ödülleri keystore'daki `PoWClaim` anahtarına öder.
+
+**Bizim yaptığımız (resmî yöntem değil):** Ödüllerimiz mevcut anahtarda birikmeye devam etsin diye `LeaderFunding` kaydını hem `public_keys` hem `secret_keys` bölümünde `PoWClaim` adıyla kopyaladık. Değerleri ekrana yazdırmadan kopyaladık. Yeni bir kurulum için yukarıdaki resmî komutu öneririz.
 
 ## Adım 1: logosctl ve blockchain modülü
 
